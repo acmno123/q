@@ -15,28 +15,34 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 .hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 0;pointer-events:none;text-shadow:0 1px 4px #000a}
 .speed{font:900 clamp(26px,5vmin,40px)/1 "Noto Serif TC",serif}
 .speed small{font:400 13px "Noto Sans TC",sans-serif;margin-left:4px}
-.right{display:flex;flex-direction:column;align-items:flex-end;gap:8px;font-size:14px;line-height:1.5}
+.right{display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums}
 .btn{pointer-events:auto;background:#0008;color:var(--salt);border:1px solid #fff5;border-radius:10px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer}
 .ctrl{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:none;justify-content:space-between;padding:0 16px;pointer-events:none}
 .ctrl .grp{display:flex;gap:12px;pointer-events:auto}
 .ctrl .col{flex-direction:column}
 .ctrl button{width:76px;height:76px;border-radius:50%;border:1px solid #fff6;background:#0007;color:var(--salt);font:600 15px "Noto Sans TC",sans-serif;touch-action:none}
 .ctrl button.on{background:#fff4}
+.flash{position:fixed;inset:0;background:#e0412b;opacity:0;pointer-events:none}
+.toast{position:fixed;top:28%;left:50%;transform:translateX(-50%);background:#0009;border:1px solid #fff4;padding:10px 18px;border-radius:12px;font:700 18px "Noto Serif TC",serif;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1}
 .menu{position:fixed;inset:0;background:#0b1518e6;display:none;align-items:center;justify-content:center;padding:16px}
 .menu.open{display:flex}
-.panel{width:min(460px,100%);max-height:100%;overflow:auto;background:var(--ink);border:1px solid #fff2;border-radius:16px;padding:22px}
-h1{font:900 26px "Noto Serif TC",serif;letter-spacing:.02em}
+.panel{width:min(480px,100%);max-height:100%;overflow:auto;background:var(--ink);border:1px solid #fff2;border-radius:16px;padding:22px}
+h1{font:900 26px "Noto Serif TC",serif}
 .sub{font-size:13px;line-height:1.7;opacity:.75;margin:6px 0 14px}
-.tabs{display:flex;gap:8px;margin-bottom:8px}
-.tab{flex:1;padding:10px;border-radius:10px;border:1px solid #fff3;background:transparent;color:var(--salt);font:inherit;cursor:pointer}
+.tabs{display:flex;gap:6px;margin-bottom:8px}
+.tab{flex:1;padding:10px 4px;border-radius:10px;border:1px solid #fff3;background:transparent;color:var(--salt);font:inherit;font-size:14px;cursor:pointer}
 .tab.on{background:var(--rust);border-color:var(--rust)}
-.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #fff1}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #fff1}
 .row>span{font-size:15px}
 .seg{display:flex;border:1px solid #fff3;border-radius:8px;overflow:hidden}
 .seg button{background:transparent;border:0;color:var(--salt);padding:7px 11px;font:inherit;font-size:14px;cursor:pointer}
 .seg button.on{background:var(--sea)}
+input{background:#0006;border:1px solid #fff3;color:var(--salt);border-radius:8px;padding:6px 8px;font:inherit;width:140px}
+.board{line-height:2;font-variant-numeric:tabular-nums;font-size:14px}
+.board div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #fff1}
 .acts{display:flex;gap:8px;margin-top:18px}
-.acts button{flex:1;padding:12px;border-radius:10px;font:inherit;font-size:15px;cursor:pointer;border:1px solid #fff3;background:transparent;color:var(--salt)}
+.acts button{flex:1;padding:12px;border-radius:10px;font:inherit;font-size:14px;cursor:pointer;border:1px solid #fff3;background:transparent;color:var(--salt)}
 .acts .go{background:var(--rust);border-color:var(--rust);font-weight:600}
 </style>
 </head>
@@ -48,40 +54,42 @@ h1{font:900 26px "Noto Serif TC",serif;letter-spacing:.02em}
   <div class="right">
     <button class="btn" id="setBtn">設定</button>
     <div id="lap">第 1 圈</div>
-    <div id="tm">00:00.0</div>
+    <div id="tm">00:00.00</div>
+    <div id="stat">漁獲 0 ｜ 碰撞 0</div>
   </div>
 </div>
 <div class="ctrl" id="ctrl">
-  <div class="grp">
-    <button data-k="left">◀</button>
-    <button data-k="right">▶</button>
-  </div>
-  <div class="grp col">
-    <button data-k="up">油門</button>
-    <button data-k="down">煞車</button>
-  </div>
+  <div class="grp"><button data-k="left">◀</button><button data-k="right">▶</button></div>
+  <div class="grp col"><button data-k="up">油門</button><button data-k="down">煞車</button></div>
 </div>
+<div class="flash" id="flash"></div>
+<div class="toast" id="toast"></div>
 <div class="menu" id="menu"><div class="panel" id="panel"></div></div>
 
 <script>
-// ===== 畫質設定：電腦與手機各自一組 =====
+// ===== 設定 =====
 const TBL={
-  pc:    {res:[.6,.8,1],   dist:[120,200,300], props:[.35,.7,1], part:[0,20,50]},
-  mobile:{res:[.4,.6,.8],  dist:[70,110,150],  props:[.3,.6,1],  part:[0,6,12]}
+  pc:    {res:[.6,.8,1], dist:[120,200,300], props:[.35,.7,1], part:[0,20,50]},
+  mobile:{res:[.4,.6,.8],dist:[70,110,150],  props:[.3,.6,1],  part:[0,6,12]}
 };
 const DEF={
   pc:    {res:2,dist:2,props:2,part:2,fog:1},
   mobile:{res:1,dist:1,props:1,part:0,fog:0}
 };
-const LBL={res:['低','中','高'],dist:['近','中','遠'],props:['少','中','多'],part:['關','少','多'],fog:['關','開']};
-const NAME={res:'解析度',dist:'遠景距離',props:'景物密度',part:'海鷗',fog:'海霧'};
+const LBL={res:['低','中','高'],dist:['近','中','遠'],props:['少','中','多'],part:['關','少','多'],fog:['關','開'],sfx:['關','開'],mus:['關','開']};
+const NAME={res:'解析度',dist:'遠景距離',props:'景物密度',part:'海鷗',fog:'海霧',sfx:'音效',mus:'背景音樂'};
 const PNAME={pc:'電腦',mobile:'手機'};
-
 const isTouch=matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
-let plat=isTouch?'mobile':'pc';
+let plat=isTouch?'mobile':'pc', mtab=plat;
 let Q=JSON.parse(JSON.stringify(DEF));
-try{const s=JSON.parse(localStorage.getItem('budai-q'));if(s)for(const p of['pc','mobile'])Object.assign(Q[p],s[p]||{});}catch(e){}
-function save(){try{localStorage.setItem('budai-q',JSON.stringify(Q));}catch(e){}}
+let OPT={sfx:1,mus:1,name:'車手'};
+let board=[];
+try{
+  const s=JSON.parse(localStorage.getItem('budai-v2'));
+  if(s){for(const p of['pc','mobile'])Object.assign(Q[p],(s.Q||{})[p]||{});Object.assign(OPT,s.OPT||{});board=s.board||[];}
+}catch(e){}
+function save(){try{localStorage.setItem('budai-v2',JSON.stringify({Q,OPT,board}));}catch(e){}}
+const fmt=t=>`${String(Math.floor(t/60)).padStart(2,'0')}:${(t%60).toFixed(2).padStart(5,'0')}`;
 
 // ===== 畫布 =====
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
@@ -94,21 +102,36 @@ function resize(){
   RS=cv.width/W;
 }
 
-// ===== 賽道：濱海公路的彎道序列（循環兩次） =====
+// ===== 賽道 =====
 const SEG=[[60,0],[50,.018],[40,0],[70,-.014],[50,0],[60,-.02],[50,0],[80,.012],[40,0],[60,-.012],[40,.026],[30,0]];
 const CUR=[];
 for(let r=0;r<2;r++)for(const[len,c]of SEG)for(let i=0;i<len;i++)CUR.push(c);
 const N=CUR.length;
+const md=(a,b)=>{let d=(a-b)%N;if(d<-N/2)d+=N;else if(d>N/2)d-=N;return d;};
 
-// ===== 路邊景物：鹽田、風車、漁船、房子、路牌 =====
-const KINDS=['pole','house','salt','pump','boat','sign'];
-const SIGNS=['布袋','鹽田','漁港','歡迎'];
-const OFF={pole:1.5,house:2.2,salt:2.4,pump:2.0,boat:2.4,sign:1.5};
+// ===== 景物 =====
+const KINDS=['pole','house','mound','windmill','boat','net','market','sign','pier'];
+const SIDE={boat:-1,pier:-1};
+const OFF={pole:1.5,house:2.2,mound:2.6,windmill:2.2,boat:2.6,net:2.0,market:2.4,sign:1.5,pier:2.0};
+const SIGNS=['布袋','鹽田','漁港','魚市'];
 const PROP=new Array(N).fill(null);
 for(let i=0;i<N;i+=5){
   if(Math.random()<.85){
     const k=KINDS[Math.random()*KINDS.length|0];
-    PROP[i]={k,side:k==='boat'?-1:(k==='pole'&&Math.random()<.5?-1:1),r:Math.random(),t:SIGNS[Math.random()*SIGNS.length|0]};
+    const side=SIDE[k]||(k==='pole'||Math.random()<.5?(Math.random()<.5?-1:1):1);
+    PROP[i]={k,side,r:Math.random(),t:SIGNS[Math.random()*4|0]};
+  }
+}
+
+// ===== 障礙與漁獲 =====
+let objs=[];
+function spawn(){
+  objs=[];
+  for(let i=60;i<N;i+=45){
+    const r=Math.random();
+    if(r<.3)objs.push({t:'barrier',seg:i,x:Math.random()*1.4-.7,pd:0});
+    else if(r<.55){const x=Math.random()*1.2-.6;for(let j=0;j<3;j++)objs.push({t:'fish',seg:i+j*2.5,x,pd:0});}
+    if(Math.random()<.7)objs.push({t:'car',seg:i+20+Math.random()*15,x:-.6,spd:18+Math.random()*16,pd:0});
   }
 }
 
@@ -116,12 +139,69 @@ for(let i=0;i<N;i+=5){
 const MAXD=320;
 const VX=new Float64Array(MAXD+2),VS=new Float64Array(MAXD+2),VSX=new Float64Array(MAXD+2),VSY=new Float64Array(MAXD+2);
 let pos=0,speed=0,x=0,total=0,clock=0,running=false,started=false,steerLean=0;
+let lapCnt=0,lapT0=0,fish=0,crashes=0,flashT=0,shakeT=0;
 const keys={left:false,right:false,up:false,down:false};
 let gulls=[];
 function initGulls(){
   const n=TBL[plat].part[Q[plat].part];
   gulls=Array.from({length:n},()=>({x:Math.random(),y:Math.random(),s:.6+Math.random()*.7,ph:Math.random()*6,v:.01+Math.random()*.02}));
 }
+function restart(){pos=0;speed=0;x=0;total=0;clock=0;lapCnt=0;lapT0=0;fish=0;crashes=0;flashT=0;shakeT=0;spawn();}
+
+// ===== 音效與音樂（Web Audio 合成） =====
+let AC=null,sfxG,musG,engO,engG,noise,st16=0;
+const SC=[220,261.6,293.7,329.6,392,440],PAT=[0,2,3,2,4,3,2,0,1,3,4,3,5,4,2,1];
+function note(f,dur,type,vol,dest,when=0){
+  const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+when;
+  o.type=type;o.frequency.value=f;
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g);g.connect(dest);o.start(t);o.stop(t+dur+.05);
+}
+function tone(f,dur,when){if(AC)note(f,dur,'sine',.3,sfxG,when);}
+function thump(){
+  if(!AC)return;
+  const s=AC.createBufferSource(),g=AC.createGain(),t=AC.currentTime;
+  s.buffer=noise;g.gain.setValueAtTime(.8,t);g.gain.exponentialRampToValueAtTime(.001,t+.4);
+  s.connect(g);g.connect(sfxG);s.start(t,Math.random()*.5);s.stop(t+.45);
+}
+function applyAudio(){if(AC){sfxG.gain.value=OPT.sfx?.5:0;musG.gain.value=OPT.mus?.25:0;}}
+function music(){
+  if(!AC||!running||AC.state!=='running')return;
+  if(st16%2===0)note(SC[PAT[(st16/2|0)%16]],.3,'triangle',.3,musG);
+  if(st16%16===0)note(110,.9,'sine',.6,musG);
+  st16++;
+}
+function initAudio(){
+  if(AC)return;
+  try{AC=new(window.AudioContext||window.webkitAudioContext)();}catch(e){return;}
+  sfxG=AC.createGain();musG=AC.createGain();sfxG.connect(AC.destination);musG.connect(AC.destination);
+  applyAudio();
+  noise=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);
+  const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  engO=AC.createOscillator();engO.type='sawtooth';engO.frequency.value=50;
+  const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=500;
+  engG=AC.createGain();engG.gain.value=0;
+  engO.connect(lp);lp.connect(engG);engG.connect(sfxG);engO.start();
+  const w=AC.createBufferSource();w.buffer=noise;w.loop=true;
+  const bp=AC.createBiquadFilter();bp.type='bandpass';bp.frequency.value=350;
+  const wg=AC.createGain();wg.gain.value=.25;
+  w.connect(bp);bp.connect(wg);wg.connect(sfxG);w.start();
+  setInterval(music,125);
+}
+
+// ===== 物理與事件 =====
+function hitObj(t){
+  if(t==='fish'){fish++;tone(880,.15,0);tone(1320,.2,.07);}
+  else{crashes++;speed*=t==='car'?.3:.5;thump();flashT=.35;shakeT=.3;}
+}
+function recordLap(lt,n){
+  board.push({t:lt,n:OPT.name||'車手',p:PNAME[plat],d:new Date().toLocaleDateString('zh-TW')});
+  board.sort((a,b)=>a.t-b.t);board.length=Math.min(board.length,10);
+  save();
+  toast(`第 ${n} 圈 ${fmt(lt)}${board[0].t===lt?'　新紀錄！':''}`);
+}
+let toastT=0;
+function toast(s){const el=document.getElementById('toast');el.textContent=s;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2200);}
 
 function update(dt){
   const MAX=90;
@@ -133,12 +213,25 @@ function update(dt){
   speed=Math.min(MAX,Math.max(0,speed));
   const sr=speed/MAX;
   x+=st*dt*1.1*Math.min(1,.2+sr*2);
-  x-=CUR[Math.floor(pos)%N]*speed*.15*dt;          // 離心力
+  x-=CUR[Math.floor(pos)%N]*speed*.15*dt;
   x=Math.max(-2.2,Math.min(2.2,x));
   const d=speed*dt;pos+=d;total+=d;clock+=dt;
   steerLean+=(st-steerLean)*Math.min(1,dt*8);
+  flashT=Math.max(0,flashT-dt);shakeT=Math.max(0,shakeT-dt);
+  if(engO){engO.frequency.value=45+speed*1.4;engG.gain.value=.05+sr*.06;}
+
+  for(const o of objs){
+    if(o.done)continue;
+    if(o.t==='car')o.seg=((o.seg-o.spd*dt)%N+N)%N;
+    const dn=md(o.seg,pos);
+    if(o.pd>0&&dn<=0&&o.pd-dn<N/4&&Math.abs(o.x-x)<.45){o.done=true;hitObj(o.t);}
+    o.pd=dn;
+  }
+  const lapN=Math.floor(total/N);
+  if(lapN>lapCnt){lapCnt=lapN;const lt=clock-lapT0;lapT0=clock;recordLap(lt,lapN);}
 }
 
+// ===== 繪圖 =====
 function fillQ(x1,y1,x2,y2,x3,y3,x4,y4){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x3,y3);ctx.lineTo(x4,y4);ctx.closePath();ctx.fill();}
 
 function drawProp(p,sx,y,s){
@@ -151,28 +244,63 @@ function drawProp(p,sx,y,s){
     case'house':
       ctx.fillStyle='#F4EFE4';ctx.fillRect(sx-s*.6,y-s*.9,s*1.2,s*.9);
       ctx.fillStyle='#B5542D';ctx.beginPath();ctx.moveTo(sx-s*.75,y-s*.9);ctx.lineTo(sx,y-s*1.55);ctx.lineTo(sx+s*.75,y-s*.9);ctx.fill();break;
-    case'salt':
-      ctx.fillStyle='#fbf8f0';ctx.fillRect(sx-s*1.5,y-s*.2,s*3,s*.2);
-      ctx.fillStyle='#e8d9c8';ctx.fillRect(sx-s*1.1,y-s*.55,s*.5,s*.35);
-      ctx.fillStyle='#f5ece0';ctx.fillRect(sx+s*.2,y-s*.7,s*.7,s*.5);break;
-    case'pump':{
+    case'mound':
+      ctx.fillStyle='#fbf8f0';ctx.beginPath();ctx.moveTo(sx-s*.9,y);ctx.lineTo(sx,y-s*1.3);ctx.lineTo(sx+s*.9,y);ctx.fill();
+      ctx.fillStyle='#cfc6b4';ctx.beginPath();ctx.moveTo(sx,y-s*1.3);ctx.lineTo(sx+s*.9,y);ctx.lineTo(sx,y);ctx.fill();break;
+    case'windmill':{
       const cy=y-s*2;
       ctx.strokeStyle='#5b4a3a';ctx.lineWidth=Math.max(1,s*.08);
       ctx.beginPath();ctx.moveTo(sx,y);ctx.lineTo(sx,cy);ctx.stroke();
-      ctx.strokeStyle='#F4EFE4';ctx.lineWidth=Math.max(1,s*.07);
-      ctx.beginPath();
+      ctx.strokeStyle='#F4EFE4';ctx.lineWidth=Math.max(1,s*.07);ctx.beginPath();
       for(let i=0;i<3;i++){const a=clock*2.5+p.r*6+i*2.094;ctx.moveTo(sx,cy);ctx.lineTo(sx+Math.cos(a)*s*.9,cy+Math.sin(a)*s*.9);}
       ctx.stroke();break;}
     case'boat':
-      ctx.fillStyle='#B5542D';ctx.beginPath();ctx.moveTo(sx-s*.9,y-s*.45);ctx.lineTo(sx+s*.9,y-s*.45);ctx.lineTo(sx+s*.6,y-s*.1);ctx.lineTo(sx-s*.6,y-s*.1);ctx.fill();
-      ctx.strokeStyle='#4a3b2c';ctx.lineWidth=Math.max(1,s*.05);ctx.beginPath();ctx.moveTo(sx,y-s*.45);ctx.lineTo(sx,y-s*1.6);ctx.stroke();
-      ctx.fillStyle='#F4EFE4';ctx.beginPath();ctx.moveTo(sx+s*.05,y-s*1.5);ctx.lineTo(sx+s*.6,y-s*.6);ctx.lineTo(sx+s*.05,y-s*.6);ctx.fill();break;
+      ctx.fillStyle='#B5542D';ctx.beginPath();ctx.moveTo(sx-s*1,y-s*.4);ctx.lineTo(sx+s*1,y-s*.4);ctx.lineTo(sx+s*.7,y-s*.05);ctx.lineTo(sx-s*.7,y-s*.05);ctx.fill();
+      ctx.fillStyle='#F4EFE4';ctx.fillRect(sx-s*.4,y-s*.85,s*.7,s*.45);
+      ctx.fillStyle='#2b3d3f';ctx.fillRect(sx-s*.45,y-s*.9,s*.8,s*.08);break;
+    case'net':
+      ctx.strokeStyle='#4a3b2c';ctx.lineWidth=Math.max(1,s*.05);
+      ctx.beginPath();ctx.moveTo(sx-s*1.2,y);ctx.lineTo(sx-s*1.2,y-s*1.4);ctx.moveTo(sx+s*1.2,y);ctx.lineTo(sx+s*1.2,y-s*1.4);ctx.stroke();
+      ctx.strokeStyle='#e9e1cf';ctx.lineWidth=Math.max(1,s*.03);ctx.beginPath();
+      for(let i=0;i<=4;i++){ctx.moveTo(sx-s*1.2,y-s*1.4+i*s*.35);ctx.lineTo(sx+s*1.2,y-s*1.4+i*s*.35);}
+      for(let i=0;i<=5;i++){const gx=sx-s*1.2+i*s*.48;ctx.moveTo(gx,y-s*1.4);ctx.lineTo(gx,y-s*.0);}
+      ctx.stroke();break;
+    case'market':
+      ctx.fillStyle='#F4EFE4';ctx.fillRect(sx-s*1.1,y-s*.8,s*2.2,s*.8);
+      ctx.fillStyle='#7a3b2a';ctx.beginPath();ctx.moveTo(sx-s*1.3,y-s*.8);ctx.lineTo(sx,y-s*1.25);ctx.lineTo(sx+s*1.3,y-s*.8);ctx.fill();
+      ctx.fillStyle='#1d2a31';ctx.fillRect(sx-s*.4,y-s*.42,s*.8,s*.42);
+      ctx.fillStyle='#F4EFE4';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`700 ${Math.max(6,s*.3)}px "Noto Serif TC",serif`;
+      ctx.fillText('魚市',sx,y-s*1.0);break;
+    case'pier':
+      ctx.fillStyle='#8a6a45';ctx.fillRect(sx-s*1.5,y-s*.12,s*3,s*.14);
+      ctx.strokeStyle='#4a3b2c';ctx.lineWidth=Math.max(1,s*.06);ctx.beginPath();
+      for(const px of[-1.2,0,1.2]){ctx.moveTo(sx+px*s,y+s*.02);ctx.lineTo(sx+px*s,y+s*.35);}
+      ctx.stroke();break;
     case'sign':
       ctx.fillStyle='#6b4b2e';ctx.fillRect(sx-s*.05,y-s*1.4,s*.1,s*1.4);
       ctx.fillStyle='#2b3d3f';ctx.fillRect(sx-s*.95,y-s*2.2,s*1.9,s*.95);
       ctx.fillStyle='#F4EFE4';ctx.textAlign='center';ctx.textBaseline='middle';
-      ctx.font=`900 ${Math.max(7,s*.5)}px "Noto Serif TC",serif`;
-      ctx.fillText(p.t,sx,y-s*1.725);break;
+      ctx.font=`900 ${Math.max(7,s*.5)}px "Noto Serif TC",serif`;ctx.fillText(p.t,sx,y-s*1.725);break;
+  }
+  ctx.restore();
+}
+
+function drawObj(o,sx,y,s){
+  ctx.save();
+  if(o.t==='barrier'){
+    ctx.fillStyle='#5b4a3a';ctx.fillRect(sx-s*.5,y-s*.2,s*.08,s*.2);ctx.fillRect(sx+s*.42,y-s*.2,s*.08,s*.2);
+    ctx.fillStyle='#F4EFE4';ctx.fillRect(sx-s*.6,y-s*.6,s*1.2,s*.42);
+    ctx.fillStyle='#e0412b';for(let i=0;i<3;i++)ctx.fillRect(sx-s*.6+i*s*.4,y-s*.6,s*.2,s*.42);
+  }else if(o.t==='fish'){
+    const b=1+Math.sin(clock*5+o.x*9)*.08;
+    ctx.fillStyle='#8a6a45';ctx.fillRect(sx-s*.42,y-s*.52,s*.84,s*.42);
+    ctx.fillStyle='#cfe6ea';ctx.beginPath();ctx.ellipse(sx,y-s*.74,s*.34*b,s*.13*b,0,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.moveTo(sx+s*.28,y-s*.74);ctx.lineTo(sx+s*.5,y-s*.88);ctx.lineTo(sx+s*.5,y-s*.6);ctx.fill();
+  }else{
+    ctx.fillStyle='#2f5f8a';ctx.fillRect(sx-s*.9,y-s*.9,s*1.8,s*.6);
+    ctx.fillStyle='#1d2a31';ctx.fillRect(sx-s*.6,y-s*1.3,s*1.2,s*.45);
+    ctx.fillStyle='#FFE58A';ctx.fillRect(sx-s*.8,y-s*.7,s*.25,s*.15);ctx.fillRect(sx+s*.55,y-s*.7,s*.25,s*.15);
+    ctx.fillStyle='#111';ctx.fillRect(sx-s*.95,y-s*.35,s*.22,s*.35);ctx.fillRect(sx+s*.73,y-s*.35,s*.22,s*.35);
   }
   ctx.restore();
 }
@@ -204,49 +332,54 @@ function draw(){
   const base=Math.floor(pos)%N,sub=pos-Math.floor(pos);
   const hY=H*.42,U=Math.min(W,H)*.45,camX=x;
 
-  // 計算每個分段頂點的螢幕座標
   let X=0,dx=0;
   for(let k=0;k<=DRAW;k++){
     const z=k+1-sub;
-    VX[k]=X;
-    VS[k]=U/z;
-    VSX[k]=W/2+(X-camX)*U/z;
-    VSY[k]=hY+H*.55/z;
+    VX[k]=X;VS[k]=U/z;VSX[k]=W/2+(X-camX)*U/z;VSY[k]=hY+H*.55/z;
     X+=dx;dx+=CUR[(base+k)%N];
   }
 
-  ctx.setTransform(RS,0,0,RS,0,0);
+  const sh=shakeT>0?(Math.random()-.5)*14*shakeT:0;
+  ctx.setTransform(RS,0,0,RS,sh*RS,sh*RS);
 
-  // 天空與夕陽
   const sky=ctx.createLinearGradient(0,0,0,hY);
   sky.addColorStop(0,'#5f9fb3');sky.addColorStop(.65,'#f0c9a0');sky.addColorStop(1,'#f8dcb0');
-  ctx.fillStyle=sky;ctx.fillRect(0,0,W,hY+1);
+  ctx.fillStyle=sky;ctx.fillRect(-20,-20,W+40,hY+20);
   ctx.fillStyle='#fff1cc';ctx.beginPath();ctx.arc(W*.74,hY-H*.14,Math.max(14,H*.05),0,Math.PI*2);ctx.fill();
   drawGulls();
   ctx.fillStyle='#2f7f80';ctx.fillRect(0,hY,W,H-hY);
 
-  // 地面、路面、景物（由遠到近）
   for(let k=DRAW-1;k>=0;k--){
     const a=k,b=k+1,n=(base+k)%N;
-    const on=((base+k)>>2)&1;
+    const on=((base+k)>>2)&1, pan=((base+k)/3|0)%2;
     const ca=VSX[a],cb=VSX[b],sa=VS[a],sb=VS[b],ya=VSY[a],yb=VSY[b];
-    ctx.fillStyle=on?'#2e8886':'#278078';                 // 左側：海
-    fillQ(0,yb,cb-sb*1.1,yb,ca-sa*1.1,ya,0,ya);
-    ctx.fillStyle=on?'#e6d7ad':'#d3c08f';                 // 右側：鹽田沙地
-    fillQ(W,yb,cb+sb*1.1,yb,ca+sa*1.1,ya,W,ya);
-    ctx.fillStyle=on?'#B5542D':'#F4EFE4';                 // 路肩
+    ctx.fillStyle=on?'#2e8886':'#278078';                          // 左：海
+    fillQ(-20,yb,cb-sb*1.1,yb,ca-sa*1.1,ya,-20,ya);
+    ctx.fillStyle=pan?'#9fd3d0':'#e6dab4';                         // 右：鹽田（水池與田埂交替）
+    fillQ(W+20,yb,cb+sb*1.1,yb,ca+sa*1.1,ya,W+20,ya);
+    ctx.fillStyle=on?'#B5542D':'#F4EFE4';                          // 路肩
     fillQ(ca-sa*1.1,ya,ca+sa*1.1,ya,cb+sb*1.1,yb,cb-sb*1.1,yb);
-    ctx.fillStyle=on?'#4b5257':'#43494e';                 // 路面
+    ctx.fillStyle=on?'#4b5257':'#43494e';                          // 路面
     fillQ(ca-sa,ya,ca+sa,ya,cb+sb,yb,cb-sb,yb);
     if(on){ctx.fillStyle='#F4EFE4';fillQ(ca-sa*.03,ya,ca+sa*.03,ya,cb+sb*.03,yb,cb-sb*.03,yb);}
     const p=PROP[n];
-    if(p&&p.r<dens&&sa>1.5&&sa<600){
-      const sx=W/2+(VX[a]+p.side*OFF[p.k]-camX)*sa;
-      drawProp(p,sx,ya,sa);
-    }
+    if(p&&p.r<dens&&sa>1.5&&sa<600)drawProp(p,W/2+(VX[a]+p.side*OFF[p.k]-camX)*sa,ya,sa);
   }
 
-  if(q.fog){                                              // 海霧
+  const vis=[];
+  for(const o of objs){
+    if(o.done)continue;
+    const d=md(o.seg,pos);
+    if(d<-.75||d>DRAW)continue;
+    vis.push([d,o]);
+  }
+  vis.sort((p,q2)=>q2[0]-p[0]);
+  for(const[d,o]of vis){
+    const z=d+1,s=U/z,k=Math.max(0,Math.min(DRAW,Math.round(d)));
+    drawObj(o,W/2+(VX[k]+o.x-camX)*s,hY+H*.55/z,s);
+  }
+
+  if(q.fog){
     const f=ctx.createLinearGradient(0,hY-H*.06,0,hY+H*.22);
     f.addColorStop(0,'rgba(248,222,190,0)');f.addColorStop(.5,'rgba(248,222,190,.55)');f.addColorStop(1,'rgba(248,222,190,0)');
     ctx.fillStyle=f;ctx.fillRect(0,hY-H*.06,W,H*.28);
@@ -255,46 +388,62 @@ function draw(){
 }
 
 // ===== HUD =====
-const elSpd=document.getElementById('spd'),elLap=document.getElementById('lap'),elTm=document.getElementById('tm');
+const elSpd=document.getElementById('spd'),elLap=document.getElementById('lap'),elTm=document.getElementById('tm'),elStat=document.getElementById('stat'),elFlash=document.getElementById('flash');
 function hud(){
   elSpd.textContent=Math.round(speed*1.6);
-  elLap.textContent=`第 ${Math.floor(total/N)+1} 圈`;
-  const m=Math.floor(clock/60);
-  elTm.textContent=`${String(m).padStart(2,'0')}:${(clock%60).toFixed(1).padStart(4,'0')}`;
+  elLap.textContent=`第 ${lapCnt+1} 圈`;
+  elTm.textContent=fmt(clock);
+  elStat.textContent=`漁獲 ${fish} ｜ 碰撞 ${crashes}`;
+  elFlash.style.opacity=Math.max(0,flashT*1.5);
 }
 
 // ===== 設定面板 =====
 const menu=document.getElementById('menu'),panel=document.getElementById('panel');
 function setCtrl(){document.getElementById('ctrl').style.display=(isTouch||plat==='mobile')?'flex':'none';}
+function segRow(key,val,list){
+  return `<div class="row"><span>${NAME[key]}</span><div class="seg">${list.map((t,i)=>`<button data-key="${key}" data-v="${i}" class="${val===i?'on':''}">${t}</button>`).join('')}</div></div>`;
+}
 function renderMenu(){
   const q=Q[plat],dev=isTouch?'手機':'電腦';
-  const tabs=['pc','mobile'].map(p=>`<button class="tab${p===plat?' on':''}" data-tab="${p}">${PNAME[p]}畫質</button>`).join('');
-  const rows=['res','dist','props','part','fog'].map(k=>
-    `<div class="row"><span>${NAME[k]}</span><div class="seg">${LBL[k].map((t,i)=>`<button data-key="${k}" data-v="${i}" class="${q[k]===i?'on':''}">${t}</button>`).join('')}</div></div>`
-  ).join('');
+  const tabs=[['pc','電腦畫質'],['mobile','手機畫質'],['board','排行榜']].map(([k,t])=>`<button class="tab${k===mtab?' on':''}" data-tab="${k}">${t}</button>`).join('');
+  let body;
+  if(mtab==='board'){
+    body=board.length
+      ?`<div class="board">${board.map((r,i)=>`<div><span>${i+1}. ${r.n}（${r.p}・${r.d}）</span><span>${fmt(r.t)}</span></div>`).join('')}</div>`
+      :'<p class="sub">還沒有紀錄，開完一圈就會出現在這裡。</p>';
+  }else{
+    body=['res','dist','props','part','fog'].map(k=>segRow(k,q[k],LBL[k])).join('');
+    body+=`<p class="sub">你的裝置是${dev}，遊戲會套用${dev}的畫質。切換分頁可以分開調整，在電腦上也能預覽手機畫質。</p>`;
+  }
   panel.innerHTML=`<h1>布袋鹽田小路</h1>
-    <p class="sub">鍵盤：← → 轉向、↑ 油門、↓ 煞車（也可用 A D W S、空白鍵煞車）。手機用畫面下方的按鈕。</p>
+    <p class="sub">鍵盤：← → 轉向、↑ 油門、↓ 煞車（也可用 A D W S、空白鍵煞車）。避開路障和對向車，撿起漁獲箱。</p>
     <div class="tabs">${tabs}</div>
-    <p class="sub">你的裝置是${dev}，遊戲會套用${dev}的畫質。切換分頁可以分開調整兩組設定，在電腦上也能預覽手機畫質。</p>
-    ${rows}
-    <div class="acts"><button data-act="reset">恢復此組預設</button><button class="go" data-act="go">${started?'繼續':'開始駕駛'}</button></div>`;
+    ${body}
+    ${segRow('sfx',OPT.sfx,LBL.sfx)}${segRow('mus',OPT.mus,LBL.mus)}
+    <div class="row"><span>駕駛名稱</span><input id="nm" maxlength="8" value="${OPT.name}"></div>
+    <div class="acts">${mtab==='board'?'<button data-act="clear">清除排行榜</button>':'<button data-act="reset">恢復此組預設</button>'}<button data-act="restart">重新開始</button><button class="go" data-act="go">${started?'繼續':'開始駕駛'}</button></div>`;
 }
 function openMenu(){running=false;menu.classList.add('open');renderMenu();}
-function closeMenu(){started=true;running=true;menu.classList.remove('open');}
+function closeMenu(){started=true;running=true;initAudio();if(AC&&AC.state!=='running')AC.resume();menu.classList.remove('open');}
 
 panel.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.tab){plat=b.dataset.tab;resize();initGulls();setCtrl();}
-  else if(b.dataset.key){
-    const k=b.dataset.key;Q[plat][k]=+b.dataset.v;
-    if(k==='res')resize();
-    if(k==='part')initGulls();
+  const d=b.dataset;
+  if(d.tab){mtab=d.tab;if(mtab!=='board'){plat=mtab;resize();initGulls();setCtrl();}}
+  else if(d.key){
+    (d.key in Q[plat]?Q[plat]:OPT)[d.key]=+d.v;
+    if(d.key==='res')resize();
+    if(d.key==='part')initGulls();
+    if(d.key==='sfx'||d.key==='mus')applyAudio();
     save();
   }
-  else if(b.dataset.act==='reset'){Q[plat]={...DEF[plat]};resize();initGulls();save();}
-  else if(b.dataset.act==='go'){closeMenu();return;}
+  else if(d.act==='reset'){Q[plat]={...DEF[plat]};resize();initGulls();save();}
+  else if(d.act==='restart'){restart();closeMenu();return;}
+  else if(d.act==='clear'){board=[];save();}
+  else if(d.act==='go'){closeMenu();return;}
   renderMenu();
 });
+panel.addEventListener('change',e=>{if(e.target.id==='nm'){OPT.name=e.target.value.trim()||'車手';save();}});
 document.getElementById('setBtn').onclick=()=>openMenu();
 
 // ===== 輸入 =====
@@ -311,7 +460,7 @@ document.querySelectorAll('[data-k]').forEach(el=>{
   el.addEventListener('pointerdown',down);
   ['pointerup','pointercancel','pointerleave'].forEach(t=>el.addEventListener(t,up));
 });
-addEventListener('resize',()=>{resize();});
+addEventListener('resize',()=>resize());
 
 // ===== 主迴圈 =====
 let last=performance.now();
@@ -321,7 +470,7 @@ function frame(now){
   draw();hud();
   requestAnimationFrame(frame);
 }
-resize();initGulls();setCtrl();openMenu();
+resize();initGulls();setCtrl();spawn();openMenu();
 requestAnimationFrame(frame);
 </script>
 </body>
