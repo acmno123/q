@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>布袋鹽田小路</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--salt:#F4EFE4;--sea:#2C7A7B;--rust:#B5542D;--ink:#17262C}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--ink);color:var(--salt);font-family:"Noto Sans TC",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.place{position:fixed;top:calc(env(safe-area-inset-top,0px) + 14px);left:50%;transform:translateX(-50%);font:700 15px "Noto Serif TC",serif;opacity:.85;text-shadow:0 1px 4px #000a;pointer-events:none;white-space:nowrap}
+.hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 0;pointer-events:none;text-shadow:0 1px 4px #000a}
+.speed{font:900 clamp(26px,5vmin,40px)/1 "Noto Serif TC",serif}
+.speed small{font:400 13px "Noto Sans TC",sans-serif;margin-left:4px}
+.right{display:flex;flex-direction:column;align-items:flex-end;gap:8px;font-size:14px;line-height:1.5}
+.btn{pointer-events:auto;background:#0008;color:var(--salt);border:1px solid #fff5;border-radius:10px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer}
+.ctrl{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:none;justify-content:space-between;padding:0 16px;pointer-events:none}
+.ctrl .grp{display:flex;gap:12px;pointer-events:auto}
+.ctrl .col{flex-direction:column}
+.ctrl button{width:76px;height:76px;border-radius:50%;border:1px solid #fff6;background:#0007;color:var(--salt);font:600 15px "Noto Sans TC",sans-serif;touch-action:none}
+.ctrl button.on{background:#fff4}
+.menu{position:fixed;inset:0;background:#0b1518e6;display:none;align-items:center;justify-content:center;padding:16px}
+.menu.open{display:flex}
+.panel{width:min(460px,100%);max-height:100%;overflow:auto;background:var(--ink);border:1px solid #fff2;border-radius:16px;padding:22px}
+h1{font:900 26px "Noto Serif TC",serif;letter-spacing:.02em}
+.sub{font-size:13px;line-height:1.7;opacity:.75;margin:6px 0 14px}
+.tabs{display:flex;gap:8px;margin-bottom:8px}
+.tab{flex:1;padding:10px;border-radius:10px;border:1px solid #fff3;background:transparent;color:var(--salt);font:inherit;cursor:pointer}
+.tab.on{background:var(--rust);border-color:var(--rust)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #fff1}
+.row>span{font-size:15px}
+.seg{display:flex;border:1px solid #fff3;border-radius:8px;overflow:hidden}
+.seg button{background:transparent;border:0;color:var(--salt);padding:7px 11px;font:inherit;font-size:14px;cursor:pointer}
+.seg button.on{background:var(--sea)}
+.acts{display:flex;gap:8px;margin-top:18px}
+.acts button{flex:1;padding:12px;border-radius:10px;font:inherit;font-size:15px;cursor:pointer;border:1px solid #fff3;background:transparent;color:var(--salt)}
+.acts .go{background:var(--rust);border-color:var(--rust);font-weight:600}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="place">嘉義縣布袋鎮・濱海鹽田路</div>
+<div class="hud">
+  <div class="speed"><span id="spd">0</span><small>km/h</small></div>
+  <div class="right">
+    <button class="btn" id="setBtn">設定</button>
+    <div id="lap">第 1 圈</div>
+    <div id="tm">00:00.0</div>
+  </div>
+</div>
+<div class="ctrl" id="ctrl">
+  <div class="grp">
+    <button data-k="left">◀</button>
+    <button data-k="right">▶</button>
+  </div>
+  <div class="grp col">
+    <button data-k="up">油門</button>
+    <button data-k="down">煞車</button>
+  </div>
+</div>
+<div class="menu" id="menu"><div class="panel" id="panel"></div></div>
+
+<script>
+// ===== 畫質設定：電腦與手機各自一組 =====
+const TBL={
+  pc:    {res:[.6,.8,1],   dist:[120,200,300], props:[.35,.7,1], part:[0,20,50]},
+  mobile:{res:[.4,.6,.8],  dist:[70,110,150],  props:[.3,.6,1],  part:[0,6,12]}
+};
+const DEF={
+  pc:    {res:2,dist:2,props:2,part:2,fog:1},
+  mobile:{res:1,dist:1,props:1,part:0,fog:0}
+};
+const LBL={res:['低','中','高'],dist:['近','中','遠'],props:['少','中','多'],part:['關','少','多'],fog:['關','開']};
+const NAME={res:'解析度',dist:'遠景距離',props:'景物密度',part:'海鷗',fog:'海霧'};
+const PNAME={pc:'電腦',mobile:'手機'};
+
+const isTouch=matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+let plat=isTouch?'mobile':'pc';
+let Q=JSON.parse(JSON.stringify(DEF));
+try{const s=JSON.parse(localStorage.getItem('budai-q'));if(s)for(const p of['pc','mobile'])Object.assign(Q[p],s[p]||{});}catch(e){}
+function save(){try{localStorage.setItem('budai-q',JSON.stringify(Q));}catch(e){}}
+
+// ===== 畫布 =====
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W=0,H=0,RS=1;
+function resize(){
+  const T=TBL[plat],q=Q[plat],dpr=Math.min(window.devicePixelRatio||1,2);
+  W=innerWidth;H=innerHeight;
+  const s=T.res[q.res]*dpr;
+  cv.width=Math.round(W*s);cv.height=Math.round(H*s);
+  RS=cv.width/W;
+}
+
+// ===== 賽道：濱海公路的彎道序列（循環兩次） =====
+const SEG=[[60,0],[50,.018],[40,0],[70,-.014],[50,0],[60,-.02],[50,0],[80,.012],[40,0],[60,-.012],[40,.026],[30,0]];
+const CUR=[];
+for(let r=0;r<2;r++)for(const[len,c]of SEG)for(let i=0;i<len;i++)CUR.push(c);
+const N=CUR.length;
+
+// ===== 路邊景物：鹽田、風車、漁船、房子、路牌 =====
+const KINDS=['pole','house','salt','pump','boat','sign'];
+const SIGNS=['布袋','鹽田','漁港','歡迎'];
+const OFF={pole:1.5,house:2.2,salt:2.4,pump:2.0,boat:2.4,sign:1.5};
+const PROP=new Array(N).fill(null);
+for(let i=0;i<N;i+=5){
+  if(Math.random()<.85){
+    const k=KINDS[Math.random()*KINDS.length|0];
+    PROP[i]={k,side:k==='boat'?-1:(k==='pole'&&Math.random()<.5?-1:1),r:Math.random(),t:SIGNS[Math.random()*SIGNS.length|0]};
+  }
+}
+
+// ===== 狀態 =====
+const MAXD=320;
+const VX=new Float64Array(MAXD+2),VS=new Float64Array(MAXD+2),VSX=new Float64Array(MAXD+2),VSY=new Float64Array(MAXD+2);
+let pos=0,speed=0,x=0,total=0,clock=0,running=false,started=false,steerLean=0;
+const keys={left:false,right:false,up:false,down:false};
+let gulls=[];
+function initGulls(){
+  const n=TBL[plat].part[Q[plat].part];
+  gulls=Array.from({length:n},()=>({x:Math.random(),y:Math.random(),s:.6+Math.random()*.7,ph:Math.random()*6,v:.01+Math.random()*.02}));
+}
+
+function update(dt){
+  const MAX=90;
+  const st=(keys.right?1:0)-(keys.left?1:0);
+  if(keys.up)speed+=45*dt*(1-speed/MAX);
+  if(keys.down)speed-=80*dt;
+  speed-=(3+speed*.05)*dt;
+  if(Math.abs(x)>1)speed-=50*dt;
+  speed=Math.min(MAX,Math.max(0,speed));
+  const sr=speed/MAX;
+  x+=st*dt*1.1*Math.min(1,.2+sr*2);
+  x-=CUR[Math.floor(pos)%N]*speed*.15*dt;          // 離心力
+  x=Math.max(-2.2,Math.min(2.2,x));
+  const d=speed*dt;pos+=d;total+=d;clock+=dt;
+  steerLean+=(st-steerLean)*Math.min(1,dt*8);
+}
+
+function fillQ(x1,y1,x2,y2,x3,y3,x4,y4){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x3,y3);ctx.lineTo(x4,y4);ctx.closePath();ctx.fill();}
+
+function drawProp(p,sx,y,s){
+  ctx.save();
+  switch(p.k){
+    case'pole':
+      ctx.strokeStyle='#4a3b2c';ctx.lineWidth=Math.max(1,s*.06);
+      ctx.beginPath();ctx.moveTo(sx,y);ctx.lineTo(sx,y-s*2.6);
+      ctx.moveTo(sx-s*.35,y-s*2.3);ctx.lineTo(sx+s*.35,y-s*2.3);ctx.stroke();break;
+    case'house':
+      ctx.fillStyle='#F4EFE4';ctx.fillRect(sx-s*.6,y-s*.9,s*1.2,s*.9);
+      ctx.fillStyle='#B5542D';ctx.beginPath();ctx.moveTo(sx-s*.75,y-s*.9);ctx.lineTo(sx,y-s*1.55);ctx.lineTo(sx+s*.75,y-s*.9);ctx.fill();break;
+    case'salt':
+      ctx.fillStyle='#fbf8f0';ctx.fillRect(sx-s*1.5,y-s*.2,s*3,s*.2);
+      ctx.fillStyle='#e8d9c8';ctx.fillRect(sx-s*1.1,y-s*.55,s*.5,s*.35);
+      ctx.fillStyle='#f5ece0';ctx.fillRect(sx+s*.2,y-s*.7,s*.7,s*.5);break;
+    case'pump':{
+      const cy=y-s*2;
+      ctx.strokeStyle='#5b4a3a';ctx.lineWidth=Math.max(1,s*.08);
+      ctx.beginPath();ctx.moveTo(sx,y);ctx.lineTo(sx,cy);ctx.stroke();
+      ctx.strokeStyle='#F4EFE4';ctx.lineWidth=Math.max(1,s*.07);
+      ctx.beginPath();
+      for(let i=0;i<3;i++){const a=clock*2.5+p.r*6+i*2.094;ctx.moveTo(sx,cy);ctx.lineTo(sx+Math.cos(a)*s*.9,cy+Math.sin(a)*s*.9);}
+      ctx.stroke();break;}
+    case'boat':
+      ctx.fillStyle='#B5542D';ctx.beginPath();ctx.moveTo(sx-s*.9,y-s*.45);ctx.lineTo(sx+s*.9,y-s*.45);ctx.lineTo(sx+s*.6,y-s*.1);ctx.lineTo(sx-s*.6,y-s*.1);ctx.fill();
+      ctx.strokeStyle='#4a3b2c';ctx.lineWidth=Math.max(1,s*.05);ctx.beginPath();ctx.moveTo(sx,y-s*.45);ctx.lineTo(sx,y-s*1.6);ctx.stroke();
+      ctx.fillStyle='#F4EFE4';ctx.beginPath();ctx.moveTo(sx+s*.05,y-s*1.5);ctx.lineTo(sx+s*.6,y-s*.6);ctx.lineTo(sx+s*.05,y-s*.6);ctx.fill();break;
+    case'sign':
+      ctx.fillStyle='#6b4b2e';ctx.fillRect(sx-s*.05,y-s*1.4,s*.1,s*1.4);
+      ctx.fillStyle='#2b3d3f';ctx.fillRect(sx-s*.95,y-s*2.2,s*1.9,s*.95);
+      ctx.fillStyle='#F4EFE4';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.font=`900 ${Math.max(7,s*.5)}px "Noto Serif TC",serif`;
+      ctx.fillText(p.t,sx,y-s*1.725);break;
+  }
+  ctx.restore();
+}
+
+function drawGulls(){
+  ctx.strokeStyle='#2d3436';ctx.lineWidth=1.6;ctx.lineCap='round';
+  for(const g of gulls){
+    const px=((g.x+clock*g.v)%1)*W,py=H*(.06+g.y*.26),f=Math.sin(clock*8+g.ph)*4*g.s;
+    ctx.beginPath();ctx.moveTo(px-10*g.s,py-f);ctx.quadraticCurveTo(px-5*g.s,py+2*g.s,px,py);ctx.quadraticCurveTo(px+5*g.s,py+2*g.s,px+10*g.s,py-f);ctx.stroke();
+  }
+}
+
+function drawCar(){
+  const cs=Math.min(110,Math.max(30,Math.min(W,H)*.11));
+  ctx.save();ctx.translate(W/2+steerLean*cs*.2,H*.9);
+  ctx.fillStyle='#0005';ctx.beginPath();ctx.ellipse(0,cs*.08,cs*1.15,cs*.2,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#8c3f20';ctx.beginPath();ctx.moveTo(-cs*.62,-cs*.7);ctx.lineTo(-cs*.42,-cs*1.12);ctx.lineTo(cs*.42,-cs*1.12);ctx.lineTo(cs*.62,-cs*.7);ctx.fill();
+  ctx.fillStyle='#1d2a31';ctx.beginPath();ctx.moveTo(-cs*.52,-cs*.73);ctx.lineTo(-cs*.36,-cs*1.06);ctx.lineTo(cs*.36,-cs*1.06);ctx.lineTo(cs*.52,-cs*.73);ctx.fill();
+  ctx.fillStyle='#B5542D';ctx.fillRect(-cs,-cs*.72,cs*2,cs*.6);
+  ctx.fillStyle='#111';ctx.beginPath();ctx.ellipse(-cs*.8,-cs*.02,cs*.2,cs*.14,0,0,Math.PI*2);ctx.ellipse(cs*.8,-cs*.02,cs*.2,cs*.14,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#FF5A44';ctx.fillRect(-cs*.95,-cs*.5,cs*.25,cs*.12);ctx.fillRect(cs*.7,-cs*.5,cs*.25,cs*.12);
+  ctx.restore();
+}
+
+function draw(){
+  const T=TBL[plat],q=Q[plat];
+  const DRAW=Math.min(MAXD,T.dist[q.dist]);
+  const dens=T.props[q.props];
+  const base=Math.floor(pos)%N,sub=pos-Math.floor(pos);
+  const hY=H*.42,U=Math.min(W,H)*.45,camX=x;
+
+  // 計算每個分段頂點的螢幕座標
+  let X=0,dx=0;
+  for(let k=0;k<=DRAW;k++){
+    const z=k+1-sub;
+    VX[k]=X;
+    VS[k]=U/z;
+    VSX[k]=W/2+(X-camX)*U/z;
+    VSY[k]=hY+H*.55/z;
+    X+=dx;dx+=CUR[(base+k)%N];
+  }
+
+  ctx.setTransform(RS,0,0,RS,0,0);
+
+  // 天空與夕陽
+  const sky=ctx.createLinearGradient(0,0,0,hY);
+  sky.addColorStop(0,'#5f9fb3');sky.addColorStop(.65,'#f0c9a0');sky.addColorStop(1,'#f8dcb0');
+  ctx.fillStyle=sky;ctx.fillRect(0,0,W,hY+1);
+  ctx.fillStyle='#fff1cc';ctx.beginPath();ctx.arc(W*.74,hY-H*.14,Math.max(14,H*.05),0,Math.PI*2);ctx.fill();
+  drawGulls();
+  ctx.fillStyle='#2f7f80';ctx.fillRect(0,hY,W,H-hY);
+
+  // 地面、路面、景物（由遠到近）
+  for(let k=DRAW-1;k>=0;k--){
+    const a=k,b=k+1,n=(base+k)%N;
+    const on=((base+k)>>2)&1;
+    const ca=VSX[a],cb=VSX[b],sa=VS[a],sb=VS[b],ya=VSY[a],yb=VSY[b];
+    ctx.fillStyle=on?'#2e8886':'#278078';                 // 左側：海
+    fillQ(0,yb,cb-sb*1.1,yb,ca-sa*1.1,ya,0,ya);
+    ctx.fillStyle=on?'#e6d7ad':'#d3c08f';                 // 右側：鹽田沙地
+    fillQ(W,yb,cb+sb*1.1,yb,ca+sa*1.1,ya,W,ya);
+    ctx.fillStyle=on?'#B5542D':'#F4EFE4';                 // 路肩
+    fillQ(ca-sa*1.1,ya,ca+sa*1.1,ya,cb+sb*1.1,yb,cb-sb*1.1,yb);
+    ctx.fillStyle=on?'#4b5257':'#43494e';                 // 路面
+    fillQ(ca-sa,ya,ca+sa,ya,cb+sb,yb,cb-sb,yb);
+    if(on){ctx.fillStyle='#F4EFE4';fillQ(ca-sa*.03,ya,ca+sa*.03,ya,cb+sb*.03,yb,cb-sb*.03,yb);}
+    const p=PROP[n];
+    if(p&&p.r<dens&&sa>1.5&&sa<600){
+      const sx=W/2+(VX[a]+p.side*OFF[p.k]-camX)*sa;
+      drawProp(p,sx,ya,sa);
+    }
+  }
+
+  if(q.fog){                                              // 海霧
+    const f=ctx.createLinearGradient(0,hY-H*.06,0,hY+H*.22);
+    f.addColorStop(0,'rgba(248,222,190,0)');f.addColorStop(.5,'rgba(248,222,190,.55)');f.addColorStop(1,'rgba(248,222,190,0)');
+    ctx.fillStyle=f;ctx.fillRect(0,hY-H*.06,W,H*.28);
+  }
+  drawCar();
+}
+
+// ===== HUD =====
+const elSpd=document.getElementById('spd'),elLap=document.getElementById('lap'),elTm=document.getElementById('tm');
+function hud(){
+  elSpd.textContent=Math.round(speed*1.6);
+  elLap.textContent=`第 ${Math.floor(total/N)+1} 圈`;
+  const m=Math.floor(clock/60);
+  elTm.textContent=`${String(m).padStart(2,'0')}:${(clock%60).toFixed(1).padStart(4,'0')}`;
+}
+
+// ===== 設定面板 =====
+const menu=document.getElementById('menu'),panel=document.getElementById('panel');
+function setCtrl(){document.getElementById('ctrl').style.display=(isTouch||plat==='mobile')?'flex':'none';}
+function renderMenu(){
+  const q=Q[plat],dev=isTouch?'手機':'電腦';
+  const tabs=['pc','mobile'].map(p=>`<button class="tab${p===plat?' on':''}" data-tab="${p}">${PNAME[p]}畫質</button>`).join('');
+  const rows=['res','dist','props','part','fog'].map(k=>
+    `<div class="row"><span>${NAME[k]}</span><div class="seg">${LBL[k].map((t,i)=>`<button data-key="${k}" data-v="${i}" class="${q[k]===i?'on':''}">${t}</button>`).join('')}</div></div>`
+  ).join('');
+  panel.innerHTML=`<h1>布袋鹽田小路</h1>
+    <p class="sub">鍵盤：← → 轉向、↑ 油門、↓ 煞車（也可用 A D W S、空白鍵煞車）。手機用畫面下方的按鈕。</p>
+    <div class="tabs">${tabs}</div>
+    <p class="sub">你的裝置是${dev}，遊戲會套用${dev}的畫質。切換分頁可以分開調整兩組設定，在電腦上也能預覽手機畫質。</p>
+    ${rows}
+    <div class="acts"><button data-act="reset">恢復此組預設</button><button class="go" data-act="go">${started?'繼續':'開始駕駛'}</button></div>`;
+}
+function openMenu(){running=false;menu.classList.add('open');renderMenu();}
+function closeMenu(){started=true;running=true;menu.classList.remove('open');}
+
+panel.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.tab){plat=b.dataset.tab;resize();initGulls();setCtrl();}
+  else if(b.dataset.key){
+    const k=b.dataset.key;Q[plat][k]=+b.dataset.v;
+    if(k==='res')resize();
+    if(k==='part')initGulls();
+    save();
+  }
+  else if(b.dataset.act==='reset'){Q[plat]={...DEF[plat]};resize();initGulls();save();}
+  else if(b.dataset.act==='go'){closeMenu();return;}
+  renderMenu();
+});
+document.getElementById('setBtn').onclick=()=>openMenu();
+
+// ===== 輸入 =====
+const MAP={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',Space:'down'};
+addEventListener('keydown',e=>{
+  if(e.code==='Escape'){menu.classList.contains('open')?closeMenu():openMenu();return;}
+  if(MAP[e.code]){keys[MAP[e.code]]=true;e.preventDefault();}
+});
+addEventListener('keyup',e=>{if(MAP[e.code])keys[MAP[e.code]]=false;});
+document.querySelectorAll('[data-k]').forEach(el=>{
+  const k=el.dataset.k;
+  const down=e=>{e.preventDefault();keys[k]=true;el.classList.add('on');};
+  const up=e=>{e.preventDefault();keys[k]=false;el.classList.remove('on');};
+  el.addEventListener('pointerdown',down);
+  ['pointerup','pointercancel','pointerleave'].forEach(t=>el.addEventListener(t,up));
+});
+addEventListener('resize',()=>{resize();});
+
+// ===== 主迴圈 =====
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(running)update(dt);
+  draw();hud();
+  requestAnimationFrame(frame);
+}
+resize();initGulls();setCtrl();openMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
